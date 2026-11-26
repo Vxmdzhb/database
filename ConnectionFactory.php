@@ -146,6 +146,17 @@ final class ConnectionFactory
             $pdo->setAttribute(PDO::ATTR_EMULATE_PREPARES, $emulate);
             $pdo->setAttribute(PDO::ATTR_ERRMODE, $errExc ? PDO::ERRMODE_EXCEPTION : PDO::ERRMODE_SILENT);
             $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, $fetchAssoc ? PDO::FETCH_ASSOC : PDO::FETCH_BOTH);
+            // The application keeps time in UTC (Prelude sets PHP's zone), and
+            // writes times it computed itself (an expiry, a ban's end) next to
+            // ones the database computes (NOW(), CURRENT_TIMESTAMP). Both must
+            // mean the same clock: with the server in, say, Europe/Rome, a chat
+            // message given 24 hours by PHP vanished after 23 (22 in summer),
+            // and every expiry compared with NOW() was off the same way.
+            // TIMESTAMP columns are stored in UTC either way; this only sets
+            // the zone this connection reads and writes them in.
+            if ($driver === 'mysql') {
+                $pdo->exec("SET time_zone = '+00:00'");
+            }
         } catch (PDOException $e) {
             return Result::err(null, Diagnostics::of(DatabaseUnavailableDiagnostic::fromException(
                 self::ID_DB_UNAVAILABLE,
